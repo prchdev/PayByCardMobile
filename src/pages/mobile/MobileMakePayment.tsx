@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Modal, Alert, StyleSheet, AppState, AppStateStatus } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Modal, Alert, StyleSheet, AppState, AppStateStatus, BackHandler } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
@@ -516,6 +516,14 @@ export default function MobileMakePayment() {
     const sub = AppState.addEventListener('change', handler);
     return () => sub.remove();
   }, [showCheckout, userId]);
+
+  // Disable Android hardware back while the payment gateway checkout is open —
+  // pressing back dismisses the gateway mid-payment and marks the transaction failed.
+  useEffect(() => {
+    if (!showCheckout) return;
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => backHandler.remove();
+  }, [showCheckout]);
 
   const handleLogout = () => { logout(); reset('/mobile/login'); };
 
@@ -1620,7 +1628,7 @@ export default function MobileMakePayment() {
       </ScrollView>
 
       {/* Checkout WebView Modal */}
-      <Modal visible={showCheckout} animationType="slide" transparent={false} style={{ zIndex: 200 }}>
+      <Modal visible={showCheckout} animationType="slide" transparent={false} style={{ zIndex: 200 }} onRequestClose={() => {}}>
         <View style={[styles.checkoutContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.checkoutHeader}>
             <TouchableOpacity onPress={() => { closeCheckout(); handlePaymentDismiss(checkoutPaymentInfo); }} activeOpacity={0.7} delayPressIn={0}>
