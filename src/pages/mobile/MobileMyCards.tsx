@@ -103,7 +103,8 @@ export default function MobileMyCards() {
       const formData = new FormData();
       formData.append('file', { uri: file.uri, name: file.name, type: mimeType } as any);
       formData.append('cardId', cardId);
-      formData.append('photoSide', side);
+      formData.append('side', side);
+      if (userId) formData.append('userId', userId);
 
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${SUPABASE_URL}/functions/v1/upload-card-photo`);
