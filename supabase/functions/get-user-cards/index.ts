@@ -134,4 +134,4 @@ function extractStoragePath(url: string, bucket: string): string | null {
   }
 }
 
-// redeploy
+// ensures signed URLs are served for the private card-photos bucket
