@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
-import { Clock, CircleCheck as CheckCircle, Circle as XCircle, RefreshCw, CircleAlert as AlertCircle, ChevronDown, ChevronUp, Factory as History } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Platform } from 'react-native';
+import { Clock, CircleCheck as CheckCircle, Circle as XCircle, RefreshCw, CircleAlert as AlertCircle, ChevronDown, ChevronUp, Factory as History, Download } from 'lucide-react-native';
+import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
 import MobileLayout from '../../components/mobile/MobileLayout';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNav } from '../../hooks/useNav';
@@ -11,7 +13,13 @@ import { buildAuthHeaders, checkSessionExpired } from '../../utils/api';
 interface Transaction {
   id: string; payment_reference: string; amount: string; total_amount: string;
   status: string; display_status: string; card_type: string | null;
-  created_at: string; beneficiary_details: any; selected_payment_option: any;
+  created_at: string; completed_at: string | null;
+  beneficiary_details: any; selected_payment_option: any;
+  payout: {
+    id: string; status: string; payout_reference: string | null;
+    completed_at: string | null; utr_number: string | null;
+    refund_reason: string | null; refunded_at: string | null;
+  } | null;
 }
 
 const STATUS_CFG: Record<string, { label: string; color: string; dot: string }> = {
@@ -46,6 +54,17 @@ function fmtDate(dateStr: string) {
   });
 }
 
+const RECEIPT_STATUSES = new Set(['completed', 'refunded']);
+
+function DetailRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <View className="flex-row justify-between items-start">
+      <Text className="text-xs text-gray-500 shrink-0 mr-2">{label}</Text>
+      <Text className={`text-xs font-medium text-gray-900 text-right flex-1 ${mono ? 'font-mono' : ''}`} numberOfLines={2}>{value}</Text>
+    </View>
+  );
+}
+
 export default function MobileMyTransactions() {
   const { navigate, reset, route } = useNav();
   const { userId, userEmail } = (route.params || {}) as { userId?: string; userEmail?: string };
@@ -55,6 +74,8 @@ export default function MobileMyTransactions() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<string>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userId) { navigate('/mobile/login'); return; }
@@ -83,6 +104,47 @@ export default function MobileMyTransactions() {
   const onRefresh = () => { setRefreshing(true); fetchTransactions(); };
 
   const handleLogout = () => { logout(); reset('/mobile/login'); };
+
+  const handleDownloadInvoice = async (txn: Transaction) => {
+    setDownloadingId(txn.id);
+    setDownloadError(null);
+    try {
+      const isRefund = (txn.display_status || txn.status) === 'refunded';
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/generate-invoice-pdf`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ payment_id: txn.id, invoice_type: isRefund ? 'refund' : 'settlement' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.pdf_base64) {
+        throw new Error(data.error || 'Could not generate invoice');
+      }
+      const pdfBytes = Uint8Array.from(atob(data.pdf_base64), c => c.charCodeAt(0));
+      const file = new File(Paths.cache, `invoice-${txn.payment_reference}.pdf`);
+      file.write(pdfBytes);
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: 'Download Invoice',
+          UTI: 'com.adobe.pdf',
+        });
+      } else if (Platform.OS === 'web') {
+        const link = document.createElement('a');
+        link.href = `data:application/pdf;base64,${data.pdf_base64}`;
+        link.download = `invoice-${txn.payment_reference}.pdf`;
+        link.click();
+      } else {
+        setDownloadError('Sharing is not available on this device');
+      }
+    } catch (err: any) {
+      setDownloadError(err?.message || 'Failed to download invoice');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const filters = [
     { label: 'All', value: 'all' },
@@ -195,6 +257,77 @@ export default function MobileMyTransactions() {
                             <Text className="text-xs font-medium text-gray-900" numberOfLines={1}>
                               {txn.beneficiary_details.bank_account || 'N/A'}
                             </Text>
+                          </View>
+                        )}
+                        {ds === 'completed' && (
+                          <>
+                            {txn.completed_at && (
+                              <View className="flex-row justify-between">
+                                <Text className="text-xs text-gray-500">Completed On</Text>
+                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.completed_at)}</Text>
+                              </View>
+                            )}
+                            {txn.payout?.completed_at && (
+                              <View className="flex-row justify-between">
+                                <Text className="text-xs text-gray-500">Settled On</Text>
+                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.payout.completed_at)}</Text>
+                              </View>
+                            )}
+                            {txn.payout?.payout_reference && (
+                              <DetailRow label="Payout Reference" value={txn.payout.payout_reference} mono />
+                            )}
+                            {txn.payout?.utr_number && (
+                              <DetailRow label="UTR Number" value={txn.payout.utr_number} mono />
+                            )}
+                          </>
+                        )}
+                        {(ds === 'refunded' || ds === 'to_be_refunded' || ds === 'refund_pending') && (
+                          <>
+                            {txn.payout?.refunded_at && (
+                              <View className="flex-row justify-between">
+                                <Text className="text-xs text-gray-500">Refunded On</Text>
+                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.payout.refunded_at)}</Text>
+                              </View>
+                            )}
+                            {txn.payout?.completed_at && (
+                              <View className="flex-row justify-between">
+                                <Text className="text-xs text-gray-500">Refund Date</Text>
+                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.payout.completed_at)}</Text>
+                              </View>
+                            )}
+                            {txn.payout?.payout_reference && (
+                              <DetailRow label="Refund Reference" value={txn.payout.payout_reference} mono />
+                            )}
+                            {txn.payout?.utr_number && (
+                              <DetailRow label="UTR Number" value={txn.payout.utr_number} mono />
+                            )}
+                            {ds !== 'refunded' && (
+                              <Text className="text-xs text-orange-700">
+                                Refund will be credited to the original payment method. Processing time may vary by bank (typically 5-7 business days).
+                              </Text>
+                            )}
+                          </>
+                        )}
+                        {RECEIPT_STATUSES.has(ds) && (
+                          <View className="mt-1">
+                            <TouchableOpacity
+                              onPress={() => handleDownloadInvoice(txn)}
+                              disabled={downloadingId === txn.id}
+                              className="flex-row items-center justify-center gap-1.5 bg-[#8c76f0] rounded-lg py-2"
+                              activeOpacity={0.7} delayPressIn={0}
+                            >
+                              {downloadingId === txn.id ? (
+                                <ActivityIndicator size="small" color="#ffffff" />
+                              ) : (
+                                <>
+                                  <Download size={14} color="#ffffff" />
+                                  <Text className="text-white text-xs font-semibold">Download Invoice</Text>
+                                </>
+                              )}
+                            </TouchableOpacity>
+                            {downloadError && downloadingId !== txn.id && (
+                              <Text className="text-xs text-red-600 mt-1 text-center">{downloadError}</Text>
+                            )}
                           </View>
                         )}
                       </View>
