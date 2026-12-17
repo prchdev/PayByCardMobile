@@ -259,55 +259,43 @@ export default function MobileMyTransactions() {
                             </Text>
                           </View>
                         )}
-                        {ds === 'completed' && (
-                          <>
-                            {txn.completed_at && (
-                              <View className="flex-row justify-between">
-                                <Text className="text-xs text-gray-500">Completed On</Text>
-                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.completed_at)}</Text>
-                              </View>
-                            )}
-                            {txn.payout?.completed_at && (
-                              <View className="flex-row justify-between">
-                                <Text className="text-xs text-gray-500">Settled On</Text>
-                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.payout.completed_at)}</Text>
-                              </View>
-                            )}
-                            {txn.payout?.payout_reference && (
-                              <DetailRow label="Payout Reference" value={txn.payout.payout_reference} mono />
-                            )}
-                            {txn.payout?.utr_number && (
-                              <DetailRow label="UTR Number" value={txn.payout.utr_number} mono />
-                            )}
-                          </>
-                        )}
-                        {(ds === 'refunded' || ds === 'to_be_refunded' || ds === 'refund_pending') && (
-                          <>
-                            {txn.payout?.refunded_at && (
-                              <View className="flex-row justify-between">
-                                <Text className="text-xs text-gray-500">Refunded On</Text>
-                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.payout.refunded_at)}</Text>
-                              </View>
-                            )}
-                            {txn.payout?.completed_at && (
-                              <View className="flex-row justify-between">
-                                <Text className="text-xs text-gray-500">Refund Date</Text>
-                                <Text className="text-xs font-medium text-gray-900">{fmtDate(txn.payout.completed_at)}</Text>
-                              </View>
-                            )}
-                            {txn.payout?.payout_reference && (
-                              <DetailRow label="Refund Reference" value={txn.payout.payout_reference} mono />
-                            )}
-                            {txn.payout?.utr_number && (
-                              <DetailRow label="UTR Number" value={txn.payout.utr_number} mono />
-                            )}
-                            {ds !== 'refunded' && (
-                              <Text className="text-xs text-orange-700">
-                                Refund will be credited to the original payment method. Processing time may vary by bank (typically 5-7 business days).
-                              </Text>
-                            )}
-                          </>
-                        )}
+                        {ds === 'completed' && (() => {
+                          const completedOn = txn.completed_at || txn.payout?.completed_at || null;
+                          return (
+                            <>
+                              {completedOn && (
+                                <View className="flex-row justify-between">
+                                  <Text className="text-xs text-gray-500">Completion Date</Text>
+                                  <Text className="text-xs font-medium text-gray-900">{fmtDate(completedOn)}</Text>
+                                </View>
+                              )}
+                              {txn.payout?.utr_number && (
+                                <DetailRow label="UTR Number" value={txn.payout.utr_number} mono />
+                              )}
+                            </>
+                          );
+                        })()}
+                        {(ds === 'refunded' || ds === 'to_be_refunded' || ds === 'refund_pending') && (() => {
+                          const refundedOn = txn.payout?.refunded_at || txn.payout?.completed_at || null;
+                          return (
+                            <>
+                              {refundedOn && (
+                                <View className="flex-row justify-between">
+                                  <Text className="text-xs text-gray-500">Refund Date</Text>
+                                  <Text className="text-xs font-medium text-gray-900">{fmtDate(refundedOn)}</Text>
+                                </View>
+                              )}
+                              {txn.payout?.payout_reference && (
+                                <DetailRow label="Refund Id" value={txn.payout.payout_reference} mono />
+                              )}
+                              {ds !== 'refunded' && (
+                                <Text className="text-xs text-orange-700">
+                                  Refund will be credited to the original payment method. Processing time may vary by bank (typically 5-7 business days).
+                                </Text>
+                              )}
+                            </>
+                          );
+                        })()}
                         {RECEIPT_STATUSES.has(ds) && (
                           <View className="mt-1">
                             <TouchableOpacity
