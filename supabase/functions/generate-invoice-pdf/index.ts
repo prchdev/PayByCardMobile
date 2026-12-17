@@ -1,12 +1,30 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
+import { readSessionToken, SESSION_HEADER, isInternalCall } from "../_shared/session.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey, x-pbc-session",
 };
+
+function unauthorized(): Response {
+  return new Response(
+    JSON.stringify({
+      error: "Your session is no longer valid. Please sign in again.",
+      code: "SESSION_INVALID",
+    }),
+    { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+  );
+}
+
+function forbidden(): Response {
+  return new Response(
+    JSON.stringify({ success: false, error: "You are not allowed to view this invoice" }),
+    { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+  );
+}
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -338,6 +356,12 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    if (!isInternalCall(req)) {
+      const session = await readSessionToken(req.headers.get(SESSION_HEADER));
+      if (!session || session.kind !== "user") return unauthorized();
+      req.headers.set("x-pbc-user-id", session.id);
+    }
+
     const body = await req.json();
 
     if (!body.payment_id) {
@@ -367,6 +391,9 @@ Deno.serve(async (req: Request) => {
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+
+    const sessionUserId = req.headers.get("x-pbc-user-id");
+    if (sessionUserId && payment.user_id !== sessionUserId) return forbidden();
 
     const [userRes, panRes, bizRes, addrRes, payoutRes, beneRes, merchantRes, companyRes] = await Promise.all([
       supabase.from("users").select("first_name, last_name, middle_name, email, mobile_number").eq("id", payment.user_id).maybeSingle(),
