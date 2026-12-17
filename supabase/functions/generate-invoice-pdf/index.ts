@@ -356,10 +356,11 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    let sessionUserId: string | null = null;
     if (!isInternalCall(req)) {
       const session = await readSessionToken(req.headers.get(SESSION_HEADER));
       if (!session || session.kind !== "user") return unauthorized();
-      req.headers.set("x-pbc-user-id", session.id);
+      sessionUserId = session.id;
     }
 
     const body = await req.json();
@@ -392,7 +393,6 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const sessionUserId = req.headers.get("x-pbc-user-id");
     if (sessionUserId && payment.user_id !== sessionUserId) return forbidden();
 
     const [userRes, panRes, bizRes, addrRes, payoutRes, beneRes, merchantRes, companyRes] = await Promise.all([
