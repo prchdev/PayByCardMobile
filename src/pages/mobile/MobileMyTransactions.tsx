@@ -112,10 +112,7 @@ export default function MobileMyTransactions() {
       const isRefund = (txn.display_status || txn.status) === 'refunded';
       const res = await fetch(`${SUPABASE_URL}/functions/v1/generate-invoice-pdf`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-        },
+        headers: await buildAuthHeaders(),
         body: JSON.stringify({ payment_id: txn.id, invoice_type: isRefund ? 'refund' : 'settlement' }),
       });
       const data = await res.json();
