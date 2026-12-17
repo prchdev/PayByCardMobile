@@ -4,6 +4,7 @@ import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, RefreshCon
 import { Clock, CircleCheck as CheckCircle, Circle as XCircle, RefreshCw, CircleAlert as AlertCircle, ChevronDown, ChevronUp, Factory as History, Download } from 'lucide-react-native';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
+import { StorageAccessFramework, writeAsStringAsync as legacyWriteAsync } from 'expo-file-system/legacy';
 import MobileLayout from '../../components/mobile/MobileLayout';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNav } from '../../hooks/useNav';
@@ -120,21 +121,31 @@ export default function MobileMyTransactions() {
         throw new Error(data.error || 'Could not generate invoice');
       }
       const pdfBytes = Uint8Array.from(atob(data.pdf_base64), c => c.charCodeAt(0));
-      const file = new File(Paths.cache, `invoice-${txn.payment_reference}.pdf`);
-      file.write(pdfBytes);
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(file.uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Download Invoice',
-          UTI: 'com.adobe.pdf',
-        });
-      } else if (Platform.OS === 'web') {
-        const link = document.createElement('a');
-        link.href = `data:application/pdf;base64,${data.pdf_base64}`;
-        link.download = `invoice-${txn.payment_reference}.pdf`;
-        link.click();
+      const fileName = `invoice-${txn.payment_reference}.pdf`;
+      if (Platform.OS === 'android' && StorageAccessFramework.requestDirectoryPermissionsAsync) {
+        const perms = await StorageAccessFramework.requestDirectoryPermissionsAsync();
+        if (!perms.granted) return;
+        const fileUri = await StorageAccessFramework.createFileAsync(
+          perms.directoryUri, fileName, 'application/pdf'
+        );
+        await legacyWriteAsync(fileUri, data.pdf_base64, { encoding: 'base64' });
       } else {
-        setDownloadError('Sharing is not available on this device');
+        const file = new File(Paths.cache, fileName);
+        file.write(pdfBytes);
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(file.uri, {
+            mimeType: 'application/pdf',
+            dialogTitle: 'Download Invoice',
+            UTI: 'com.adobe.pdf',
+          });
+        } else if (Platform.OS === 'web') {
+          const link = document.createElement('a');
+          link.href = `data:application/pdf;base64,${data.pdf_base64}`;
+          link.download = fileName;
+          link.click();
+        } else {
+          setDownloadError('Sharing is not available on this device');
+        }
       }
     } catch (err: any) {
       setDownloadError(err?.message || 'Failed to download invoice');
