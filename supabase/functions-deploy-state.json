@@ -347,7 +347,7 @@
     },
     "get-user-transactions": {
       "hasChanged": false,
-      "hash": "d853e6ed41870b103b339260227c321772e8ddf8b8222c41ec39ff8d9df31927"
+      "hash": "6f4f43beef20a599509ce051b7f6aa1999aac91b8fadbdc837e6e6861ed5ccc1"
     },
     "initiate-payment": {
       "hasChanged": false,

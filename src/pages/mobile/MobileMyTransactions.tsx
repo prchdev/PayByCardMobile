@@ -20,11 +20,18 @@ const STATUS_CFG: Record<string, { label: string; color: string; dot: string }> 
   cancelled: { label: 'Failed', color: '#dc2626', dot: '#ef4444' },
   processing: { label: 'Processing', color: '#2563eb', dot: '#3b82f6' },
   pending: { label: 'Processing', color: '#2563eb', dot: '#3b82f6' },
-  kyc_pending: { label: 'KYC Required', color: '#d97706', dot: '#f59e0b' },
-  settlement_pending: { label: 'Settlement', color: '#2563eb', dot: '#60a5fa' },
-  settlement_in_progress: { label: 'Settlement', color: '#2563eb', dot: '#60a5fa' },
+  card_verification_pending: { label: 'Card Verification Pending', color: '#d97706', dot: '#f59e0b' },
+  card_in_review: { label: 'Card In Review', color: '#d97706', dot: '#f59e0b' },
+  card_verification_failed: { label: 'Card Verification Failed', color: '#dc2626', dot: '#ef4444' },
+  merchant_kyc_pending: { label: 'Merchant KYC Pending', color: '#d97706', dot: '#f59e0b' },
+  merchant_kyc_review: { label: 'Merchant KYC In Review', color: '#d97706', dot: '#f59e0b' },
+  merchant_kyc_failed: { label: 'Merchant KYC Failed', color: '#dc2626', dot: '#ef4444' },
+  on_hold: { label: 'On Hold', color: '#d97706', dot: '#f59e0b' },
+  settlement_pending: { label: 'Settlement Pending', color: '#2563eb', dot: '#60a5fa' },
+  settlement_in_progress: { label: 'Settlement In Progress', color: '#2563eb', dot: '#60a5fa' },
+  to_be_refunded: { label: 'To Be Refund', color: '#e11d48', dot: '#f43f5e' },
   refunded: { label: 'Refunded', color: '#ea580c', dot: '#fb923c' },
-  refund_pending: { label: 'Refund Pending', color: '#e11d48', dot: '#f43f5e' },
+  refund_pending: { label: 'To Be Refund', color: '#e11d48', dot: '#f43f5e' },
 };
 
 function fmtAmt(v: string | number) {
@@ -81,9 +88,15 @@ export default function MobileMyTransactions() {
     { label: 'All', value: 'all' },
     { label: 'Completed', value: 'completed' },
     { label: 'Processing', value: 'processing' },
-    { label: 'Settlement', value: 'settlement_pending' },
-    { label: 'Failed', value: 'failed' },
+    { label: 'Card Verification Pending', value: 'card_verification_pending' },
+    { label: 'Card In Review', value: 'card_in_review' },
+    { label: 'Merchant KYC Pending', value: 'merchant_kyc_pending' },
+    { label: 'Merchant KYC In Review', value: 'merchant_kyc_review' },
+    { label: 'Settlement Pending', value: 'settlement_pending' },
+    { label: 'Settlement In Progress', value: 'settlement_in_progress' },
+    { label: 'To Be Refund', value: 'refund_pending' },
     { label: 'Refunded', value: 'refunded' },
+    { label: 'Failed', value: 'failed' },
   ];
 
   return (
@@ -142,8 +155,8 @@ export default function MobileMyTransactions() {
                   >
                     <View className="flex-row items-center gap-3">
                       <View className={`w-8 h-8 rounded-lg items-center justify-center ${
-                        ds === 'completed' ? 'bg-green-50' : ds === 'failed' || ds === 'cancelled' ? 'bg-red-50' :
-                        ds === 'kyc_pending' || ds === 'refund_pending' ? 'bg-amber-50' : 'bg-blue-50'}`}>
+                        ds === 'completed' || ds === 'refunded' ? 'bg-green-50' : ds === 'failed' || ds === 'cancelled' || ds === 'card_verification_failed' || ds === 'merchant_kyc_failed' ? 'bg-red-50' :
+                        ds === 'card_verification_pending' || ds === 'card_in_review' || ds === 'merchant_kyc_pending' || ds === 'merchant_kyc_review' || ds === 'on_hold' || ds === 'refund_pending' || ds === 'to_be_refunded' ? 'bg-amber-50' : 'bg-blue-50'}`}>
                         <View className="w-2 h-2 rounded-full" style={{ backgroundColor: cfg.dot }} />
                       </View>
                       <View className="flex-1">

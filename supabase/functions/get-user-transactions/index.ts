@@ -8,26 +8,43 @@ const corsHeaders = {
 };
 
 /**
- * Derive the user-facing display status from the payment + its latest payout.
+ * Derive the user-facing display status from the payment + its latest payout + its card.
  *
  * Rules:
  * 1. payment.status = failed/cancelled              → "failed" / "cancelled"
- * 2. payment.status = kyc_pending                   → "kyc_pending"
- * 3. payment.status = refund_pending                → "refund_pending"
- * 4. payment.status = refunded                      → "refunded"
- * 5. payment.status = settlement_pending            → check payout:
+ * 2. payment.status = card_verification_pending     → "card_in_review" when the card's
+ *    photos are submitted for review, else "card_verification_pending"
+ * 3. payment.status = card_verification_failed      → "card_verification_failed"
+ * 4. payment.status = kyc_pending                   → "merchant_kyc_pending"
+ * 5. payment.status = merchant_kyc_review           → "merchant_kyc_review"
+ * 6. payment.status = merchant_kyc_failed           → "merchant_kyc_failed"
+ * 7. payment.status = refund_pending                → "refund_pending"
+ * 8. payment.status = refunded                      → "refunded"
+ * 9. payment.status = settlement_pending            → check payout:
  *      payout.status = completed                    → "completed"
- *      payout.status = failed/pending/processing    → "settlement_pending"
- *      no payout yet                                → "settlement_pending"
- * 6. payment.status = completed                     → "completed"
- * 7. payment.status = pending/processing            → "processing"
+ *      otherwise                                    → "settlement_pending"
+ * 10. payment.status = settlement_in_progress       → check payout:
+ *      payout.status = completed                    → "completed"
+ *      otherwise                                    → "settlement_in_progress"
+ * 11. payment.status = on_hold                      → "on_hold"
+ * 12. payment.status = completed                    → "completed"
+ * 13. payment.status = pending/processing           → "processing"
  */
-function deriveDisplayStatus(payment: any, payout: any): string {
+function deriveDisplayStatus(payment: any, payout: any, cardStatus: string | null): string {
   const s = payment.status;
 
   if (s === "failed") return "failed";
   if (s === "cancelled") return "cancelled";
-  if (s === "kyc_pending") return "kyc_pending";
+
+  if (s === "card_verification_pending") {
+    return cardStatus === "submitted" ? "card_in_review" : "card_verification_pending";
+  }
+  if (s === "card_verification_failed") return "card_verification_failed";
+
+  if (s === "kyc_pending") return "merchant_kyc_pending";
+  if (s === "merchant_kyc_review") return "merchant_kyc_review";
+  if (s === "merchant_kyc_failed") return "merchant_kyc_failed";
+
   if (s === "refund_pending") return "refund_pending";
   if (s === "refunded") return "refunded";
 
@@ -37,6 +54,13 @@ function deriveDisplayStatus(payment: any, payout: any): string {
     if (payout && payout.status === "completed") return "completed";
     return "settlement_pending";
   }
+
+  if (s === "settlement_in_progress") {
+    if (payout && payout.status === "completed") return "completed";
+    return "settlement_in_progress";
+  }
+
+  if (s === "on_hold") return "on_hold";
 
   // pending / processing
   return "processing";
@@ -115,8 +139,22 @@ Deno.serve(async (req: Request) => {
           needsInMemoryFilter = true;
           break;
         case "kyc_pending":
+        case "merchant_kyc_pending":
           // Includes kyc_pending and merchant_kyc_review at DB level
           dbStatuses = ["kyc_pending", "merchant_kyc_review"];
+          break;
+        case "merchant_kyc_review":
+          dbStatuses = ["merchant_kyc_review"];
+          break;
+        case "card_verification_pending":
+        case "card_in_review":
+          // Display depends on the card's review state, resolved in-memory
+          dbStatuses = ["card_verification_pending"];
+          needsInMemoryFilter = true;
+          break;
+        case "settlement_in_progress":
+          dbStatuses = ["settlement_pending", "settlement_in_progress"];
+          needsInMemoryFilter = true;
           break;
         case "failed":
           // Includes both failed and cancelled
@@ -177,10 +215,22 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // Build a map: card_id → card status (to distinguish card verification
+    // pending from card in review)
+    const cardStatusMap: Record<string, string> = {};
+    const { data: userCards } = await supabase
+      .from("user_cards")
+      .select("id, status")
+      .eq("user_id", userId);
+    for (const card of userCards || []) {
+      cardStatusMap[card.id] = card.status;
+    }
+
     // Enrich each payment with display_status and payout info
     let enriched = payments.map((payment: any) => {
       const payout = payoutMap[payment.id] || null;
-      const displayStatus = deriveDisplayStatus(payment, payout);
+      const cardStatus = payment.card_id ? cardStatusMap[payment.card_id] || null : null;
+      const displayStatus = deriveDisplayStatus(payment, payout, cardStatus);
       return {
         ...payment,
         display_status: displayStatus,
