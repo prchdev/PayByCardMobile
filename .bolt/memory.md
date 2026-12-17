@@ -6,7 +6,7 @@
 - "My Cards" feature: users upload card photos per side (front/back); tap a submitted photo to view full-size.
 - Payment flow: gateway runs in a WebView inside a Modal; status verified on dismissal before marking success/failure.
 - Backend uses Supabase storage with a private photo bucket; card photo viewing requires short-lived (~1 hour) signed URLs.
-- Transaction history shows full payment lifecycle; invoice download added for mobile, reusing the website's invoice API.
+- Transaction history shows full payment lifecycle; invoice download available on mobile, reusing the website's invoice API.
 
 ## Brand personality & voice
 
@@ -17,11 +17,13 @@
 - Card detail: per-side photo slots via picker flow (`pickAndUpload`); tap-to-view full photo.
 - Payment screen's close (X) is the intended exit; hardware back should not exit during payment.
 - Status pills color-coded: amber for pending/review, blue for settlement, red for failures, green for completed/refunded. Filter chips for statuses in transaction history; dashboard recent list shares labels.
-- Expanded transaction view is intentionally minimal per user request: Completed shows only Completion Date (date/time) and UTR Number; Refunded shows only Refund Id and Refund Date (UTR removed from refunded view). "To Be Refund" shows refund date once complete plus a 5–7 business day note. Download Invoice button retained on Completed and Refunded, with spinner while generating; failures shown inline.
+- Expanded transaction view is intentionally minimal per user request: Completed shows only Completion Date and UTR Number; Refunded shows only Refund Id and Refund Date. "To Be Refund" shows refund date once complete plus a 5–7 business day note. Download Invoice button retained on Completed and Refunded, with spinner while generating; failures shown inline.
 
 ## Decisions, constraints & rationale
 
-- Invoice download (mobile): calls same invoice function as website with payment id; function returns base64 PDF (refund-style for refunds, settlement-style for completed); mobile decodes base64 to bytes and writes via expo's new `File`/`Paths` file-system API, then opens share/save sheet. App-side only; reaches users on next app release.
+- Invoice download (mobile): calls the website's invoice function with payment id; function returns base64 PDF (refund-style for refunds, settlement-style for completed). Invoice generation confirmed working end-to-end (session check + PDF creation pass).
+- Invoice hand-off UX (per user request to avoid a share prompt): on Android, a "Save to folder" system dialog lets the user pick a destination (e.g. Downloads); file saved as `invoice-<reference>.pdf`. On iOS, the standard save/share sheet remains (usual iOS save path, can save to Files). Browser download unchanged. Picker cancel exits quietly.
+- File write uses expo's new `File`/`Paths` file-system API (base64 decoded to bytes); sharing via the sharing package's storage-backed save on Android.
 - Simplified expanded detail fields driven by transaction API (`get-user-transactions`) which already returns payout details — no server change needed.
 - Private bucket: stored paths not directly viewable; `get-user-cards` converts photos to signed URLs before returning (blank-preview fix).
 - Deploy only the specific function changed, syncing disk copies first (upload's disk copy is stale); never blanket-deploy.
@@ -39,5 +41,5 @@
 - Unresolved: whether back presses during payment should warn instead of being silently swallowed.
 - Unresolved: whether UTR should ever reappear in refunded view; currently omitted per user request.
 - Unresolved: behavior of legacy photos (pre-current path format).
+- Unverified: Android save-to-folder dialog and iOS share-sheet save behave correctly on real devices; PDF renders properly.
 - Unverified: simplified expanded fields render correctly with edge-case/missing data in production.
-- Unverified: invoice PDF rendering and share/save flow on real devices across Android/iOS.
