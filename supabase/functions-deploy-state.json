@@ -235,7 +235,7 @@
     },
     "generate-invoice-pdf": {
       "hasChanged": false,
-      "hash": "dcffa9cfb5093c758338a0a27de53a7fa4c3baa27166a3801463f3219ccba9e1e837daa8978cd40c0a9fa6606c0108cc74a2058b4d03277a068f312a16d6f74f"
+      "hash": "96babfaf15db2169370edba4a50b48b2d13f495c9631017d8b49798bde818572e837daa8978cd40c0a9fa6606c0108cc74a2058b4d03277a068f312a16d6f74f"
     },
     "get-active-beneficiaries": {
       "hasChanged": false,

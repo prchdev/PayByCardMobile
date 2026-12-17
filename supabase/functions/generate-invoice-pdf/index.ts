@@ -52,6 +52,10 @@ function safeText(text: string | null | undefined): string {
     .replace(/[^\x00-\x7F]/g, "?");
 }
 
+function isMaharashtraState(match: string | undefined): boolean {
+  return !!match;
+}
+
 async function buildInvoicePdf(d: Record<string, any>): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
   const pg = pdfDoc.addPage([595.28, 841.89]);
