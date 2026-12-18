@@ -24,6 +24,7 @@ const routeMap: Record<string, RouteName> = {
   '/mobile/help-support': 'HelpSupport',
   '/mobile/change-password': 'ChangePassword',
   '/mobile/my-cards': 'MyCards',
+  '/mobile/my-rewards': 'MyRewards',
   '/mobile/more': 'More',
   '/mobile/notifications': 'Notifications',
 };

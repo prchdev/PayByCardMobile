@@ -30,6 +30,7 @@ import MobileKYCVerification from './src/pages/mobile/MobileKYCVerification';
 import MobileHelpSupport from './src/pages/mobile/MobileHelpSupport';
 import MobileChangePassword from './src/pages/mobile/MobileChangePassword';
 import MobileMyCards from './src/pages/mobile/MobileMyCards';
+import MobileMyRewards from './src/pages/mobile/MobileMyRewards';
 import MobileMore from './src/pages/mobile/MobileMore';
 import MobileNotifications from './src/pages/mobile/MobileNotifications';
 
@@ -136,6 +137,7 @@ export default function App() {
             <Stack.Screen name="HelpSupport" component={MobileHelpSupport} />
             <Stack.Screen name="ChangePassword" component={MobileChangePassword} />
             <Stack.Screen name="MyCards" component={MobileMyCards} />
+            <Stack.Screen name="MyRewards" component={MobileMyRewards} />
             <Stack.Screen name="More" component={MobileMore} />
             <Stack.Screen name="Notifications" component={MobileNotifications} />
           </Stack.Navigator>

@@ -13,6 +13,7 @@ export type RootStackParamList = {
   HelpSupport: { userId: string; userEmail: string } | undefined;
   ChangePassword: { userId: string; userEmail: string } | undefined;
   MyCards: { userId: string; userEmail: string } | undefined;
+  MyRewards: { userId: string; userEmail: string } | undefined;
   More: { userId: string; userEmail: string } | undefined;
   Notifications: { userId: string; userEmail: string } | undefined;
 };
