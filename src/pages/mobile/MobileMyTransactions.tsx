@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Platform } from 'react-native';
-import { Clock, CircleCheck as CheckCircle, Circle as XCircle, RefreshCw, CircleAlert as AlertCircle, ChevronDown, ChevronUp, Factory as History, Download } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Platform, Clipboard } from 'react-native';
+import { Clock, CircleCheck as CheckCircle, Circle as XCircle, RefreshCw, CircleAlert as AlertCircle, ChevronDown, ChevronUp, Factory as History, Download, Copy, Check } from 'lucide-react-native';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { StorageAccessFramework, writeAsStringAsync as legacyWriteAsync } from 'expo-file-system/legacy';
@@ -21,6 +21,7 @@ interface Transaction {
     completed_at: string | null; utr_number: string | null;
     refund_reason: string | null; refunded_at: string | null;
   } | null;
+  merchant_kyc_url?: string | null;
 }
 
 const STATUS_CFG: Record<string, { label: string; color: string; dot: string }> = {
@@ -77,6 +78,14 @@ export default function MobileMyTransactions() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [copiedTxnId, setCopiedTxnId] = useState<string | null>(null);
+
+  const copyMerchantKycLink = (txn: Transaction) => {
+    if (!txn.merchant_kyc_url) return;
+    Clipboard.setString(txn.merchant_kyc_url);
+    setCopiedTxnId(txn.id);
+    setTimeout(() => setCopiedTxnId(null), 2000);
+  };
 
   useEffect(() => {
     if (!userId) { navigate('/mobile/login'); return; }
@@ -265,6 +274,30 @@ export default function MobileMyTransactions() {
                             <Text className="text-xs font-medium text-gray-900" numberOfLines={1}>
                               {txn.beneficiary_details.bank_account || 'N/A'}
                             </Text>
+                          </View>
+                        )}
+                        {(ds === 'card_verification_pending' || ds === 'card_in_review') && (
+                          <View className="bg-amber-50 rounded-lg p-2.5 gap-1">
+                            <Text className="text-xs font-semibold text-amber-800">Steps to verify your card:</Text>
+                            <Text className="text-xs text-amber-800">App/Website → More/Menu → My Cards → Verify Cards</Text>
+                          </View>
+                        )}
+                        {ds === 'merchant_kyc_pending' && txn.merchant_kyc_url && (
+                          <View className="bg-amber-50 rounded-lg p-2.5 gap-1.5">
+                            <Text className="text-xs font-semibold text-amber-800">Merchant KYC link:</Text>
+                            <Text className="text-xs text-amber-800" numberOfLines={2}>{txn.merchant_kyc_url}</Text>
+                            <TouchableOpacity
+                              onPress={() => copyMerchantKycLink(txn)}
+                              className="flex-row items-center gap-1 self-start mt-0.5"
+                              activeOpacity={0.7} delayPressIn={0}
+                            >
+                              {copiedTxnId === txn.id
+                                ? <Check size={13} color="#15803d" />
+                                : <Copy size={13} color="#92400e" />}
+                              <Text className={`text-xs font-semibold ${copiedTxnId === txn.id ? 'text-green-700' : 'text-amber-800'}`}>
+                                {copiedTxnId === txn.id ? 'Link Copied!' : 'Copy Link'}
+                              </Text>
+                            </TouchableOpacity>
                           </View>
                         )}
                         {ds === 'completed' && (() => {

@@ -226,14 +226,37 @@ Deno.serve(async (req: Request) => {
       cardStatusMap[card.id] = card.status;
     }
 
+    // Fetch onboarding tokens for kyc_pending payments so the app can show
+    // the same merchant-onboarding link the website emails to the receiver.
+    const kycPaymentIds = payments
+      .filter((p: any) => p.status === "kyc_pending")
+      .map((p: any) => p.id);
+    const onboardingTokenMap: Record<string, string> = {};
+    if (kycPaymentIds.length > 0) {
+      const { data: onboardingRows } = await supabase
+        .from("merchant_onboarding")
+        .select("payment_id, token")
+        .in("payment_id", kycPaymentIds);
+      for (const row of onboardingRows || []) {
+        if (row.token && !onboardingTokenMap[row.payment_id]) {
+          onboardingTokenMap[row.payment_id] = row.token;
+        }
+      }
+    }
+    const appUrl = (Deno.env.get("APP_URL") || "https://paybycard.in").trim();
+
     // Enrich each payment with display_status and payout info
     let enriched = payments.map((payment: any) => {
       const payout = payoutMap[payment.id] || null;
       const cardStatus = payment.card_id ? cardStatusMap[payment.card_id] || null : null;
       const displayStatus = deriveDisplayStatus(payment, payout, cardStatus);
+      const onboardingToken = onboardingTokenMap[payment.id] || null;
       return {
         ...payment,
         display_status: displayStatus,
+        merchant_kyc_url: onboardingToken
+          ? `${appUrl}/merchant-onboarding?token=${onboardingToken}`
+          : null,
         payout: payout
           ? {
               id: payout.id,
