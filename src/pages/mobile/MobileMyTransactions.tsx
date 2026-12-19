@@ -350,7 +350,7 @@ export default function MobileMyTransactions() {
                             </>
                           );
                         })()}
-                        {!['completed', 'refunded', 'to_be_refunded', 'refund_pending'].includes(ds) && (txn.expected_settlement_at || txn.expected_settlement_date) && (() => {
+                        {!['completed', 'refunded', 'to_be_refunded', 'refund_pending', 'failed', 'cancelled'].includes(ds) && (txn.expected_settlement_at || txn.expected_settlement_date) && (() => {
                           const iso = txn.expected_settlement_at || `${txn.expected_settlement_date}T17:30:00.000Z`;
                           return (
                             <View className="flex-row justify-between">
