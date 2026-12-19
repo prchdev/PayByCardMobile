@@ -263,6 +263,12 @@ export default function MobileMakePayment() {
         if (!stored) return;
         const pending = JSON.parse(stored);
         if (!pending?.id) return;
+        // Ignore markers left by very old interrupted payments — they are already
+        // reflected in transaction history and must not hijack a fresh payment session.
+        if (pending.savedAt && Date.now() - pending.savedAt > 24 * 60 * 60 * 1000) {
+          await removeItem('pbc_pending_payment');
+          return;
+        }
         // Clear it immediately so we don't re-trigger on every mount
         await removeItem('pbc_pending_payment');
         // Poll the payment status — the gateway webhook may have already updated it
@@ -289,12 +295,9 @@ export default function MobileMakePayment() {
                 return;
               }
               if (status === 'failed' || status === 'cancelled') {
-                setPaymentResult({
-                  success: false,
-                  reference: pending.reference || '',
-                  totalAmount: pending.totalAmount || '',
-                  message: data.payment?.failure_reason || 'Payment failed. Please try again.',
-                });
+                // The interrupted payment already ended in failure/cancellation —
+                // it is visible in transaction history, so don't replace the
+                // payment form with a failure screen on load.
                 return;
               }
             }
@@ -707,7 +710,7 @@ export default function MobileMakePayment() {
     setCheckoutPaymentInfo(paymentInfo);
     pendingPaymentRef.current = paymentInfo;
     if (paymentInfo?.id) {
-      setItem('pbc_pending_payment', JSON.stringify({ id: paymentInfo.id, reference: paymentInfo.reference || paymentInfo.payment_reference || '', totalAmount: String(paymentInfo.totalAmount || paymentInfo.total_amount || chargeBreakdown?.totalAmount || amount) })).catch(() => {});
+      setItem('pbc_pending_payment', JSON.stringify({ id: paymentInfo.id, reference: paymentInfo.reference || paymentInfo.payment_reference || '', totalAmount: String(paymentInfo.totalAmount || paymentInfo.total_amount || chargeBreakdown?.totalAmount || amount), savedAt: Date.now() })).catch(() => {});
     }
 
     const html = buildCheckoutHtml(gatewayConfig, paymentInfo);
@@ -715,6 +718,7 @@ export default function MobileMakePayment() {
       setCheckoutHtml(html);
       setShowCheckout(true);
     } else {
+      removeItem('pbc_pending_payment').catch(() => {});
       setPaymentResult({
         success: false,
         reference: paymentInfo.reference || '',
