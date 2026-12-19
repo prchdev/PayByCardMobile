@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Modal, Image, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {
   CreditCard, CircleAlert as AlertCircle, CircleCheck as CheckCircle,
-  Clock, X, RefreshCw, Info, Camera,
+  Clock, RefreshCw, Info, Camera,
 } from 'lucide-react-native';
 import MobileLayout from '../../components/mobile/MobileLayout';
 import { useAuth } from '../../contexts/AuthContext';
@@ -48,8 +48,6 @@ export default function MobileMyCards() {
   const [error, setError] = useState('');
   const [uploadingCard, setUploadingCard] = useState<string | null>(null);
   const [uploadingSide, setUploadingSide] = useState<string | null>(null);
-  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
-  const [previewTitle, setPreviewTitle] = useState('');
 
   const fetchCards = async () => {
     try {
@@ -150,17 +148,13 @@ export default function MobileMyCards() {
           {side === 'front' ? 'Front Photo' : 'Back Photo'}
         </Text>
         {photoUrl ? (
-          <TouchableOpacity
-            onPress={() => { setPreviewPhoto(photoUrl); setPreviewTitle(`${side === 'front' ? 'Front' : 'Back'} - ****${card.card_last_four}`); }}
-            activeOpacity={0.8}
-            className="relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50"
+          <View
+            className="items-center justify-center rounded-xl border border-gray-200 bg-gray-50 gap-1"
             style={{ height: 100 }}
           >
-            <Image source={{ uri: photoUrl }} className="w-full h-full" resizeMode="cover" />
-            <View className="absolute bottom-0 left-0 right-0 bg-black/50 px-2 py-1">
-              <Text className="text-white text-[10px] font-medium text-center">Tap to view</Text>
-            </View>
-          </TouchableOpacity>
+            <CheckCircle size={20} color="#16a34a" />
+            <Text className="text-[10px] text-gray-500 font-medium">Photo Uploaded</Text>
+          </View>
         ) : (
           <TouchableOpacity
             onPress={() => canUpload ? pickAndUpload(card.id, side) : null}
@@ -255,30 +249,24 @@ export default function MobileMyCards() {
             </View>
           ) : (
             <View className="flex-row gap-3">
-              {card.front_photo_url ? (
-                <TouchableOpacity
-                  onPress={() => { setPreviewPhoto(card.front_photo_url); setPreviewTitle(`Front - ****${card.card_last_four}`); }}
-                  activeOpacity={0.8}
-                  className="flex-1"
-                >
-                  <Text className="text-xs font-semibold text-gray-600 mb-1.5">Front Photo</Text>
-                  <View className="rounded-xl overflow-hidden border border-gray-200" style={{ height: 100 }}>
-                    <Image source={{ uri: card.front_photo_url }} className="w-full h-full" resizeMode="cover" />
+              {['front', 'back'].map((side) => {
+                const photoUrl = side === 'front' ? card.front_photo_url : card.back_photo_url;
+                if (!photoUrl) return null;
+                return (
+                  <View key={side} className="flex-1">
+                    <Text className="text-xs font-semibold text-gray-600 mb-1.5">
+                      {side === 'front' ? 'Front Photo' : 'Back Photo'}
+                    </Text>
+                    <View
+                      className="items-center justify-center rounded-xl border border-gray-200 bg-gray-50 gap-1"
+                      style={{ height: 100 }}
+                    >
+                      <CheckCircle size={20} color="#16a34a" />
+                      <Text className="text-[10px] text-gray-500 font-medium">Photo Uploaded</Text>
+                    </View>
                   </View>
-                </TouchableOpacity>
-              ) : null}
-              {card.back_photo_url ? (
-                <TouchableOpacity
-                  onPress={() => { setPreviewPhoto(card.back_photo_url); setPreviewTitle(`Back - ****${card.card_last_four}`); }}
-                  activeOpacity={0.8}
-                  className="flex-1"
-                >
-                  <Text className="text-xs font-semibold text-gray-600 mb-1.5">Back Photo</Text>
-                  <View className="rounded-xl overflow-hidden border border-gray-200" style={{ height: 100 }}>
-                    <Image source={{ uri: card.back_photo_url }} className="w-full h-full" resizeMode="cover" />
-                  </View>
-                </TouchableOpacity>
-              ) : null}
+                );
+              })}
             </View>
           )}
         </View>
@@ -337,28 +325,6 @@ export default function MobileMyCards() {
           </ScrollView>
         )}
       </View>
-
-      {/* Photo preview modal */}
-      <Modal visible={!!previewPhoto} transparent animationType="fade" onRequestClose={() => setPreviewPhoto(null)}>
-        <View className="flex-1 bg-black/80 justify-center items-center p-4">
-          <View className="w-full max-w-sm">
-            <View className="flex-row items-center justify-between mb-3">
-              <Text className="text-white font-semibold text-base">{previewTitle}</Text>
-              <TouchableOpacity onPress={() => setPreviewPhoto(null)} activeOpacity={0.7} delayPressIn={0}>
-                <X size={22} color="#ffffff" />
-              </TouchableOpacity>
-            </View>
-            {previewPhoto && (
-              <Image
-                source={{ uri: previewPhoto }}
-                className="w-full rounded-xl"
-                style={{ height: 240 }}
-                resizeMode="contain"
-              />
-            )}
-          </View>
-        </View>
-      </Modal>
     </MobileLayout>
   );
 }
