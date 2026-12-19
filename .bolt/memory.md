@@ -6,7 +6,8 @@
 - "My Cards" feature: users upload card photos per side (front/back); tap a submitted photo to view full-size.
 - Payment flow: gateway runs in a WebView inside a Modal; status verified on dismissal before marking success/failure.
 - Transaction history shows full payment lifecycle; invoice download available on mobile, reusing the website's invoice API.
-- "My Rewards" feature (new): mobile screen mirrors the website's User Dashboard → My Rewards page, placed under More menu directly below My Cards. Mobile app and website stay in sync by calling the same shared edge functions.
+- "My Rewards" screen mirrors the website's User Dashboard → My Rewards page, under More menu below My Cards; synced via shared edge functions.
+- Expected dates feature (new): mobile mirrors the website's settlement/refund date logic in Make Payment summary/success and transaction history.
 
 ## Brand personality & voice
 
@@ -16,24 +17,25 @@
 
 - Card detail: per-side photo slots via picker flow (`pickAndUpload`); tap-to-view full photo.
 - Payment screen's close (X) is the intended exit; hardware back should not exit during payment.
-- Status pills color-coded: amber for pending/review, blue for settlement, red for failures, green for completed/refunded. Filter chips for statuses in transaction history; dashboard recent list shares labels.
-- Expanded transaction view intentionally minimal per user request: Completed shows only Completion Date and UTR Number; Refunded shows only Refund Id and Refund Date. "To Be Refund" shows refund date once complete plus a 5–7 business day note. Download Invoice button on Completed and Refunded, with spinner while generating; failures inline.
-- Actionable guidance: Card Verification Pending / Card In Review show highlighted steps ("App/Website → More/Menu → My Cards → Verify Cards"); Merchant KYC Pending shows onboarding link with Copy Link (clipboard) + "Link Copied!" confirmation.
-- My Rewards screen follows app's existing look/theme/layout: gift icon menu entry matching More menu style; summary card with total active amount/count and Redeem button (enabled only when redemption on and balance ≥ minimum); helper text ("Redeem from ₹X — ₹Y more needed" / "Eligible to redeem"); three tabs (Active, Claimed/Expired, Redemption) with counts and Refresh; redeem dialog validating multiples of 100, within balance, minimum amount, with clear errors; after success, reload and jump to Redemption tab.
+- Status pills color-coded: amber for pending/review, blue for settlement, red for failures, green for completed/refunded. Filter chips in transaction history; dashboard recent list shares labels.
+- Expanded transaction view intentionally minimal: Completed shows only Completion Date and UTR Number; Refunded shows only Refund Id and Refund Date. "To Be Refund" shows refund date once complete plus 5–7 business day note. Download Invoice button on Completed and Refunded, with spinner; failures inline.
+- Expected dates UI (new): confirm-payment summary and success card show "Expected Settlement Date" row; transaction details show "Expected Settlement Date" for statuses other than Completed/Refunded/To Be Refund, and "Expected Refund Date" below To Be Refund details.
+- Actionable guidance: pending/review statuses show highlighted steps ("App/Website → More/Menu → My Cards → Verify Cards"); Merchant KYC Pending shows onboarding link with Copy Link + "Link Copied!" confirmation.
+- My Rewards follows app theme: gift icon menu entry; summary card with active amount/count and Redeem button (enabled only when eligible); helper text; three tabs (Active, Claimed/Expired, Redemption) with counts and Refresh; redeem dialog validates multiples of 100, balance, minimum; success reloads and jumps to Redemption tab.
 
 ## Decisions, constraints & rationale
 
-- My Rewards reuses shared edge functions `get-my-rewards` and `redeem-rewards` from the web repo — no new server work; balances/redemptions sync across platforms.
-- Invoice download (mobile): calls the website's invoice function with payment id; returns base64 PDF (refund-style for refunds, settlement-style for completed).
-- Invoice hand-off UX (per user request to avoid a share prompt): Android uses "Save to folder" system dialog, file saved as `invoice-<reference>.pdf`; iOS uses standard save/share sheet; picker cancel exits quietly.
-- File write uses Expo's new `File`/`Paths` file-system API (base64 to bytes); Android sharing via sharing package's storage-backed save.
-- Merchant KYC link format: `{site}/merchant-onboarding?token=...`; server includes link per pending transaction in `get-user-transactions` (server live; app part on next release).
-- Private photo bucket: paths not directly viewable; `get-user-cards` converts photos to signed URLs (~1 hour) before returning.
-- Deploy only the specific function changed, syncing disk copies first; never blanket-deploy.
-- Photo path format: `userId/cardId/side.jpg`; upload field name is `side` (not `photoSide`); `userId` fallback if `x-pbc-session` header missing.
+- Settlement/refund date logic (new): shared `settlementDate.ts` util — instant/same-day = transaction time + 2h; T+N = N working days (weekends + banking holidays skipped) at 11:00 PM IST; T+0 = same/next working day. Expected Refund Date = transaction date + 14 days.
+- Banking holidays fetched from shared `get-banking-holidays` edge function; app now calls it too so web and mobile show identical dates from one source of truth. Function source added to disk (using project session helpers) and registered in config; no server changes were needed.
+- Non-refund transaction details use server-stored settlement fields passed through shared server.
+- My Rewards reuses shared `get-my-rewards` and `redeem-rewards` edge functions; balances sync across platforms.
+- Invoice download (mobile): website's invoice function with payment id; returns base64 PDF (refund-style for refunds, settlement-style for completed). Hand-off: Android "Save to folder" dialog (`invoice-<reference>.pdf`), iOS standard save/share sheet; picker cancel exits quietly. Uses Expo's new `File`/`Paths` API; Android sharing via sharing package.
+- Merchant KYC link format: `{site}/merchant-onboarding?token=...`; server includes link per pending transaction in `get-user-transactions`.
+- Private photo bucket: paths not directly viewable; `get-user-cards` returns signed URLs (~1 hour). Photo path: `userId/cardId/side.jpg`; upload field name `side`; `userId` fallback if `x-pbc-session` header missing.
 - Auth uses `Authorization` plus `x-pbc-session` header; server derives user from session token.
 - Android back disabled during payment WebView via `BackHandler` effect; Modal has no-op `onRequestClose` safety net.
-- Status derivation: Card Verification Pending vs In Review distinguished by photo submission; Merchant KYC Pending vs In Review likewise; Settlement Pending vs In Progress distinct; refunds show To Be Refund until completed, then Refunded/Completed.
+- Status derivation: Card Verification Pending vs In Review by photo submission; Merchant KYC Pending vs In Review likewise; Settlement Pending vs In Progress distinct; To Be Refund until completed, then Refunded/Completed.
+- Deploy only the specific function changed, syncing disk copies first; never blanket-deploy.
 - Pre-existing CSS import typecheck error is known/unrelated; typecheck otherwise clean.
 
 ## Open questions & assumptions
@@ -44,6 +46,6 @@
 - Unresolved: whether back presses during payment should warn instead of being silently swallowed.
 - Unresolved: whether UTR should reappear in refunded view; currently omitted per user request.
 - Unresolved: behavior of legacy photos (pre-current path format).
-- Unverified: Android save-to-folder dialog and iOS share-sheet save on real devices; PDF renders properly.
+- Unverified: Android save-to-folder and iOS share-sheet save on real devices; PDF renders properly.
 - Unverified: KYC link copy interaction and verification-steps note with edge-case/missing data.
-- Unverified: My Rewards screen end-to-end on device (redeem flow, tab behavior, sync with website data).
+- Unverified: My Rewards screen end-to-end on device; expected settlement/refund dates end-to-end on device (holiday fetch, edge cases like holidays landing on T+0/last day).
