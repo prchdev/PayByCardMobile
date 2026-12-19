@@ -19,6 +19,7 @@ import { getDeviceId } from '../../utils/deviceId';
 import { buildAuthHeaders, checkSessionExpired } from '../../utils/api';
 import { getSessionItem, setItem, removeItem } from '../../utils/secureStorage';
 import { isCreditCardIfsc, looksLikeCreditCardNumber, isSelfAccountName } from '../../utils/beneficiaryValidation';
+import { computeExpectedSettlementTimestamp, fmtSettlementDateTime } from '../../utils/settlementDate';
 
 interface Beneficiary {
   id: string;
@@ -134,7 +135,7 @@ export default function MobileMakePayment() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [chargeBreakdown, setChargeBreakdown] = useState<ChargeBreakdown | null>(null);
   const [calculating, setCalculating] = useState(false);
-  const [paymentResult, setPaymentResult] = useState<{ success: boolean; reference: string; totalAmount: string; message: string } | null>(null);
+  const [paymentResult, setPaymentResult] = useState<{ success: boolean; reference: string; totalAmount: string; message: string; expectedSettlementAt?: string | null } | null>(null);
   const [gatewayLoading, setGatewayLoading] = useState(false);
   const [billFile, setBillFile] = useState<{ uri: string; name: string; size: number; mimeType: string } | null>(null);
   const [billFileUrl, setBillFileUrl] = useState<string>('');
@@ -168,6 +169,27 @@ export default function MobileMakePayment() {
   const [allowSelfTransfer, setAllowSelfTransfer] = useState(true);
   const [userProfile, setUserProfile] = useState<{ full_name: string; email: string; mobile: string; pan_number: string } | null>(null);
   const [userBankAccounts, setUserBankAccounts] = useState<{ bank_account_number: string; ifsc_code: string }[]>([]);
+  const [bankingHolidays, setBankingHolidays] = useState<string[]>([]);
+
+  // Upcoming banking holidays for the Expected Settlement Date preview. The
+  // authoritative value is computed server-side when the payment is initiated.
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/get-banking-holidays`, {
+          method: 'POST',
+          headers: await buildAuthHeaders(),
+          body: JSON.stringify({ userId }),
+        });
+        const result = await res.json();
+        if (res.ok && Array.isArray(result.holidays)) {
+          setBankingHolidays(result.holidays.map((h: any) => h.date));
+        }
+      } catch {
+        // Preview-only; a failure simply hides the preview row.
+      }
+    })();
+  }, [userId]);
 
   const pickBillFile = async () => {
     try {
@@ -1060,6 +1082,14 @@ export default function MobileMakePayment() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to initiate payment');
 
+      setPaymentResult(prev => ({
+        ...(prev || { success: false, reference: '', totalAmount: '', message: '' }),
+        expectedSettlementAt: computeExpectedSettlementTimestamp(
+          selectedOpt?.settlement_time || selectedCat?.settlement_time || '',
+          bankingHolidays
+        ) || data.payment?.expectedSettlementDate || null,
+      } as any));
+
       // If gateway config is returned, open the gateway checkout before showing result
       if (data.gatewayConfig) {
         await openGatewayCheckout(data.gatewayConfig, data.payment);
@@ -1125,6 +1155,12 @@ export default function MobileMakePayment() {
               <View className="flex-row justify-between">
                 <Text className="text-sm text-green-600">Coupon Saved ({appliedCoupon.couponCode})</Text>
                 <Text className="text-sm font-semibold text-green-600">- {`\u20B9${fmtAmt(couponDiscountAmount)}`}</Text>
+              </View>
+            )}
+            {isSuccess && paymentResult.expectedSettlementAt && (
+              <View className="flex-row justify-between">
+                <Text className="text-sm text-gray-500">Expected Settlement Date</Text>
+                <Text className="text-sm font-semibold text-gray-900">{fmtSettlementDateTime(paymentResult.expectedSettlementAt)}</Text>
               </View>
             )}
           </View>
@@ -1682,6 +1718,16 @@ export default function MobileMakePayment() {
                 <Text className="text-sm text-gray-500">Option</Text>
                 <Text className="text-sm font-medium text-gray-900">{selectedOpt?.category_name}</Text>
               </View>
+              {(() => {
+                const st = selectedOpt?.settlement_time || selectedCat?.settlement_time || '';
+                const expected = computeExpectedSettlementTimestamp(st, bankingHolidays);
+                return expected ? (
+                  <View className="flex-row justify-between">
+                    <Text className="text-sm text-gray-500">Expected Settlement Date</Text>
+                    <Text className="text-sm font-medium text-gray-900">{fmtSettlementDateTime(expected)}</Text>
+                  </View>
+                ) : null;
+              })()}
               <View className="flex-row justify-between">
                 <Text className="text-sm text-gray-500">Amount</Text>
                 <Text className="text-sm font-medium text-gray-900">{`\u20B9${fmtAmt(amount)}`}</Text>

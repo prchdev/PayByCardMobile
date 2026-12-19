@@ -584,6 +584,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "421938a57e2f55fe2bd842e8c271790cf258efac57cbee686f39a9e4be3a21c6"
+    },
+    "get-banking-holidays": {
+      "hasChanged": false,
+      "hash": "e361dd7130e7a528619b11a55966a9c3b63a702e31dfaeddd6991f913d75d6ffe837daa8978cd40c0a9fa6606c0108cc74a2058b4d03277a068f312a16d6f74f"
     }
   }
 }

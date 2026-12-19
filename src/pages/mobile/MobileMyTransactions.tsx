@@ -10,11 +10,14 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useNav } from '../../hooks/useNav';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../utils/config';
 import { buildAuthHeaders, checkSessionExpired } from '../../utils/api';
+import { fmtSettlementDateOnly, fmtSettlementDateTime } from '../../utils/settlementDate';
 
 interface Transaction {
   id: string; payment_reference: string; amount: string; total_amount: string;
   status: string; display_status: string; card_type: string | null;
   created_at: string; completed_at: string | null;
+  expected_settlement_date?: string | null;
+  expected_settlement_at?: string | null;
   beneficiary_details: any; selected_payment_option: any;
   payout: {
     id: string; status: string; payout_reference: string | null;
@@ -330,11 +333,30 @@ export default function MobileMyTransactions() {
                                 <DetailRow label="Refund Id" value={txn.payout.payout_reference} mono />
                               )}
                               {ds !== 'refunded' && (
-                                <Text className="text-xs text-orange-700">
-                                  Refund will be credited to the original payment method. Processing time may vary by bank (typically 5-7 business days).
-                                </Text>
+                                <View className="gap-1">
+                                  {txn.created_at && (
+                                    <View className="flex-row justify-between">
+                                      <Text className="text-xs text-gray-500">Expected Refund Date</Text>
+                                      <Text className="text-xs font-medium text-gray-900">
+                                        {fmtSettlementDateOnly(new Date(new Date(txn.created_at).getTime() + 14 * 86400000).toISOString())}
+                                      </Text>
+                                    </View>
+                                  )}
+                                  <Text className="text-xs text-orange-700">
+                                    Refund will be credited to the original payment method. Processing time may vary by bank (typically 5-7 business days).
+                                  </Text>
+                                </View>
                               )}
                             </>
+                          );
+                        })()}
+                        {!['completed', 'refunded', 'to_be_refunded', 'refund_pending'].includes(ds) && (txn.expected_settlement_at || txn.expected_settlement_date) && (() => {
+                          const iso = txn.expected_settlement_at || `${txn.expected_settlement_date}T17:30:00.000Z`;
+                          return (
+                            <View className="flex-row justify-between">
+                              <Text className="text-xs text-gray-500">Expected Settlement Date</Text>
+                              <Text className="text-xs font-medium text-gray-900">{fmtSettlementDateTime(iso)}</Text>
+                            </View>
                           );
                         })()}
                         {RECEIPT_STATUSES.has(ds) && (

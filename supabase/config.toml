@@ -313,3 +313,6 @@ verify_jwt = false
 
 [functions.upload-card-photo]
 verify_jwt = false
+
+[functions.get-banking-holidays]
+verify_jwt = false
