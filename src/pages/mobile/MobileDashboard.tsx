@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Share, Clipboard } from 'react-native';
-import { ArrowUpRight, Users, Clock, CircleAlert as AlertCircle, Circle as XCircle, RefreshCw, Factory as History, TrendingUp, Hourglass, Hash, Landmark, Bell, Info, Gift, Copy, Check, Share as ShareIcon } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, ScrollView, Modal, Share, Clipboard } from 'react-native';
+import { ArrowUpRight, Users, Clock, CircleAlert as AlertCircle, Circle as XCircle, Factory as History, TrendingUp, Hourglass, Hash, Landmark, Bell, Info, Gift, Copy, Check, Share as ShareIcon, Receipt, CreditCard, Zap, Wallet, Home, Car, HeartPulse, ShieldCheck, Gauge, Activity } from 'lucide-react-native';
 import MobileLayout from '../../components/mobile/MobileLayout';
 import { useAuth } from '../../contexts/AuthContext';
 import { impact } from '../../utils/haptics';
@@ -9,36 +9,19 @@ import { useNav } from '../../hooks/useNav';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../utils/config';
 import { buildAuthHeaders, checkSessionExpired } from '../../utils/api';
 
-interface RecentTxn {
-  id: string; payment_reference: string; amount: string; total_amount: string;
-  status: string; display_status: string; card_type: string | null; created_at: string;
-  beneficiary_details: any; selected_payment_option: any;
-}
-
-const STATUS_CFG: Record<string, { label: string; color: string; dot: string }> = {
-  completed: { label: 'Completed', color: '#15803d', dot: '#22c55e' },
-  failed: { label: 'Failed', color: '#dc2626', dot: '#ef4444' },
-  cancelled: { label: 'Failed', color: '#dc2626', dot: '#ef4444' },
-  processing: { label: 'Processing', color: '#2563eb', dot: '#3b82f6' },
-  pending: { label: 'Processing', color: '#2563eb', dot: '#3b82f6' },
-  kyc_pending: { label: 'Merchant KYC Pending', color: '#d97706', dot: '#f59e0b' },
-  merchant_kyc_review: { label: 'Merchant KYC In Review', color: '#d97706', dot: '#f59e0b' },
-  merchant_kyc_pending: { label: 'Merchant KYC Pending', color: '#d97706', dot: '#f59e0b' },
-  merchant_kyc_failed: { label: 'Merchant KYC Failed', color: '#dc2626', dot: '#ef4444' },
-  card_verification_pending: { label: 'Card Verification Pending', color: '#d97706', dot: '#f59e0b' },
-  card_in_review: { label: 'Card In Review', color: '#d97706', dot: '#f59e0b' },
-  card_verification_failed: { label: 'Card Verification Failed', color: '#dc2626', dot: '#ef4444' },
-  on_hold: { label: 'On Hold', color: '#d97706', dot: '#f59e0b' },
-  settlement_pending: { label: 'Settlement Pending', color: '#2563eb', dot: '#60a5fa' },
-  settlement_in_progress: { label: 'Settlement In Progress', color: '#2563eb', dot: '#60a5fa' },
-  to_be_refunded: { label: 'To Be Refund', color: '#e11d48', dot: '#f43f5e' },
-  refunded: { label: 'Refunded', color: '#ea580c', dot: '#fb923c' },
-  refund_pending: { label: 'To Be Refund', color: '#e11d48', dot: '#f43f5e' },
-};
-
-function fmtAmt(v: string | number) {
-  return parseFloat(String(v || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+const SERVICE_ITEMS = [
+  { icon: Receipt, label: 'Bills & Recharges', color: '#2563eb', bg: 'bg-blue-50' },
+  { icon: Gift, label: 'Gift Cards', color: '#c026d3', bg: 'bg-fuchsia-50' },
+  { icon: CreditCard, label: 'Apply for Credit Card', color: '#8c76f0', bg: 'bg-violet-50' },
+  { icon: Zap, label: 'Express Loan', color: '#d97706', bg: 'bg-amber-50' },
+  { icon: Wallet, label: 'Personal Loan', color: '#15803d', bg: 'bg-green-50' },
+  { icon: Home, label: 'Home Loan', color: '#0891b2', bg: 'bg-cyan-50' },
+  { icon: Car, label: 'Vehicle Loan', color: '#4f46e5', bg: 'bg-indigo-50' },
+  { icon: HeartPulse, label: 'Health Insurance', color: '#dc2626', bg: 'bg-red-50' },
+  { icon: ShieldCheck, label: 'Vehicle Insurance', color: '#0d9488', bg: 'bg-teal-50' },
+  { icon: Gauge, label: 'Credit Score', color: '#ea580c', bg: 'bg-orange-50' },
+  { icon: Activity, label: 'Financial Wellness Score', color: '#65a30d', bg: 'bg-lime-50' },
+];
 
 export default function MobileDashboard() {
   const { navigate, reset, route } = useNav();
@@ -46,8 +29,7 @@ export default function MobileDashboard() {
   const { logout } = useAuth();
   const [kycStatus, setKycStatus] = useState<{ isVerified: boolean; status: string } | null>(null);
   const [isCheckingKyc, setIsCheckingKyc] = useState(true);
-  const [recentTxns, setRecentTxns] = useState<RecentTxn[]>([]);
-  const [loadingTxns, setLoadingTxns] = useState(true);
+  const [selectedService, setSelectedService] = useState<string | null>(null);
   const [stats, setStats] = useState<{ amount_processed: number; amount_in_settlement: number; total_transactions: number } | null>(null);
   const [referral, setReferral] = useState<{ referralCode: string; totalReferrals: number; referredBy: { name: string | null } | null; referralMessage: string | null } | null>(null);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
@@ -55,14 +37,13 @@ export default function MobileDashboard() {
 
   useEffect(() => {
     if (!userId) { navigate('/mobile/login'); return; }
-    checkKycStatus(); fetchRecentTransactions(); fetchStats(); fetchReferralInfo(); fetchUnreadNotifs(); fetchDashboardNotifs();
+    checkKycStatus(); fetchStats(); fetchReferralInfo(); fetchUnreadNotifs(); fetchDashboardNotifs();
   }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
       if (userId) {
         fetchUnreadNotifs();
-        fetchRecentTransactions();
         fetchStats();
       }
     }, [userId])
@@ -106,18 +87,6 @@ export default function MobileDashboard() {
       const data = await res.json();
       if (res.ok) setStats(data);
     } catch {}
-  };
-
-  const fetchRecentTransactions = async () => {
-    try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/get-user-transactions`, {
-        method: 'POST', headers: await buildAuthHeaders(),
-        body: JSON.stringify({ userId, page: 1, limit: 5, status: 'all' }),
-      });
-      await checkSessionExpired(res);
-      const data = await res.json();
-      if (res.ok) setRecentTxns(data.payments || []);
-    } catch {} finally { setLoadingTxns(false); }
   };
 
   const fetchDashboardNotifs = async () => {
@@ -348,63 +317,49 @@ export default function MobileDashboard() {
         </View>
 
         <View>
-          <View className="flex-row items-center justify-between mb-1.5">
-            <Text className="text-sm font-bold text-gray-900">Recent Activity</Text>
-            <TouchableOpacity onPress={() => navigate('/mobile/my-transactions', { state: { userId, userEmail } })} className="flex-row items-center gap-1" activeOpacity={0.7} delayPressIn={0}>
-              <History size={12} color="#2563eb" />
-              <Text className="text-xs text-blue-600 font-medium">View All</Text>
-            </TouchableOpacity>
+          <Text className="text-base font-bold text-gray-900 mb-2">Other Services</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {SERVICE_ITEMS.map((s) => {
+              const Icon = s.icon;
+              return (
+                <TouchableOpacity
+                  key={s.label}
+                  onPress={() => { impact('light'); setSelectedService(s.label); }}
+                  className="items-center justify-center gap-1.5 p-2 rounded-xl bg-white border border-gray-200"
+                  style={{ width: '31.5%' }}
+                  activeOpacity={0.7} delayPressIn={0}
+                >
+                  <View className={`w-9 h-9 ${s.bg} rounded-lg items-center justify-center`}>
+                    <Icon size={18} color={s.color} />
+                  </View>
+                  <Text className="text-[11px] font-medium text-gray-700 text-center" numberOfLines={2}>{s.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
-
-          {loadingTxns ? (
-            <View className="bg-white rounded-xl border border-gray-200 p-4 items-center">
-              <ActivityIndicator size="small" color="#8c76f0" />
-              <Text className="text-sm text-gray-500 mt-1.5">Loading transactions...</Text>
-            </View>
-          ) : recentTxns.length === 0 ? (
-            <View className="bg-white rounded-xl border border-gray-200 p-4 items-center">
-              <Clock size={28} color="#d1d5db" />
-              <Text className="text-base text-gray-700 font-medium mt-1.5">No transactions yet</Text>
-              <TouchableOpacity onPress={() => navigate('/mobile/make-payment', { state: { userId, userEmail } })} activeOpacity={0.7} delayPressIn={0}>
-                <View className="mt-2 px-4 py-2 bg-[#8c76f0] rounded-lg">
-                  <Text className="text-white text-sm font-medium">Make First Payment</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View className="bg-white rounded-xl border border-gray-200">
-              {recentTxns.map((txn, idx) => {
-                const ds = txn.display_status || txn.status;
-                const cfg = STATUS_CFG[ds] || STATUS_CFG.processing;
-                return (
-                  <TouchableOpacity
-                    key={txn.id}
-                    onPress={() => navigate('/mobile/my-transactions', { state: { userId, userEmail } })}
-                    className={`flex-row items-center gap-3 p-2.5 ${idx > 0 ? 'border-t border-gray-100' : ''}`}
-                    activeOpacity={0.7} delayPressIn={0}
-                  >
-                    <View className={`w-8 h-8 rounded-lg items-center justify-center ${
-                      ds === 'completed' ? 'bg-green-50' : ds === 'failed' || ds === 'cancelled' ? 'bg-red-50' :
-                      ds === 'kyc_pending' || ds === 'refund_pending' ? 'bg-amber-50' : 'bg-blue-50'}`}>
-                      <View className="w-2 h-2 rounded-full" style={{ backgroundColor: cfg.dot }} />
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-base font-semibold text-gray-900" numberOfLines={1}>
-                        {txn.beneficiary_details?.full_name || 'Unknown'}
-                      </Text>
-                      <Text className="text-xs text-blue-600" numberOfLines={1}>{txn.payment_reference}</Text>
-                    </View>
-                    <View>
-                      <Text className="text-base font-bold text-gray-900">{`\u20B9${fmtAmt(txn.total_amount)}`}</Text>
-                      <Text className="text-xs font-medium text-right" style={{ color: cfg.color }}>{cfg.label}</Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
         </View>
       </View>
+
+      <Modal visible={!!selectedService} transparent animationType="fade" onRequestClose={() => setSelectedService(null)}>
+        <View className="flex-1 bg-black/60 justify-center items-center p-6">
+          <View className="bg-white rounded-2xl p-5 w-full max-w-sm items-center gap-3">
+            <View className="w-14 h-14 rounded-full bg-violet-50 items-center justify-center">
+              <Info size={28} color="#8c76f0" />
+            </View>
+            <Text className="text-lg font-bold text-gray-900 text-center">{selectedService}</Text>
+            <Text className="text-sm text-gray-500 text-center">
+              We are integrating this service and it will be available soon for use. Stay tuned!
+            </Text>
+            <TouchableOpacity
+              onPress={() => setSelectedService(null)}
+              className="px-6 py-2.5 bg-[#8c76f0] rounded-xl mt-1"
+              activeOpacity={0.7} delayPressIn={0}
+            >
+              <Text className="text-white text-base font-semibold">OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </MobileLayout>
   );
 }
