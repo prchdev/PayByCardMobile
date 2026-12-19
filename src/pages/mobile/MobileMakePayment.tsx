@@ -135,7 +135,8 @@ export default function MobileMakePayment() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [chargeBreakdown, setChargeBreakdown] = useState<ChargeBreakdown | null>(null);
   const [calculating, setCalculating] = useState(false);
-  const [paymentResult, setPaymentResult] = useState<{ success: boolean; reference: string; totalAmount: string; message: string; expectedSettlementAt?: string | null } | null>(null);
+  const [paymentResult, setPaymentResult] = useState<{ success: boolean; reference: string; totalAmount: string; message: string } | null>(null);
+  const [expectedSettlementAt, setExpectedSettlementAt] = useState<string | null>(null);
   const [gatewayLoading, setGatewayLoading] = useState(false);
   const [billFile, setBillFile] = useState<{ uri: string; name: string; size: number; mimeType: string } | null>(null);
   const [billFileUrl, setBillFileUrl] = useState<string>('');
@@ -1082,13 +1083,12 @@ export default function MobileMakePayment() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to initiate payment');
 
-      setPaymentResult(prev => ({
-        ...(prev || { success: false, reference: '', totalAmount: '', message: '' }),
-        expectedSettlementAt: computeExpectedSettlementTimestamp(
+      setExpectedSettlementAt(
+        computeExpectedSettlementTimestamp(
           selectedOpt?.settlement_time || selectedCat?.settlement_time || '',
           bankingHolidays
-        ) || data.payment?.expectedSettlementDate || null,
-      } as any));
+        ) || data.payment?.expectedSettlementDate || null
+      );
 
       // If gateway config is returned, open the gateway checkout before showing result
       if (data.gatewayConfig) {
@@ -1110,6 +1110,7 @@ export default function MobileMakePayment() {
 
   const resetForm = () => {
     setPaymentResult(null);
+    setExpectedSettlementAt(null);
     setSelectedBeneficiary('');
     setSelectedCategory('');
     setSelectedOption('');
@@ -1157,10 +1158,10 @@ export default function MobileMakePayment() {
                 <Text className="text-sm font-semibold text-green-600">- {`\u20B9${fmtAmt(couponDiscountAmount)}`}</Text>
               </View>
             )}
-            {isSuccess && paymentResult.expectedSettlementAt && (
+            {isSuccess && expectedSettlementAt && (
               <View className="flex-row justify-between">
                 <Text className="text-sm text-gray-500">Expected Settlement Date</Text>
-                <Text className="text-sm font-semibold text-gray-900">{fmtSettlementDateTime(paymentResult.expectedSettlementAt)}</Text>
+                <Text className="text-sm font-semibold text-gray-900">{fmtSettlementDateTime(expectedSettlementAt)}</Text>
               </View>
             )}
           </View>
